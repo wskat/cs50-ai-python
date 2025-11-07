@@ -1,3 +1,6 @@
+python
+
+
 from logic import *
 
 AKnight = Symbol("A is a Knight")
@@ -9,14 +12,23 @@ BKnave = Symbol("B is a Knave")
 CKnight = Symbol("C is a Knight")
 CKnave = Symbol("C is a Knave")
 
+knowledgeBase = And(
+    # Each character is either a knight or a knave
+    Or(AKnight, AKnave),
+    Or(BKnight, BKnave),
+    Or(CKnight, CKnave),
+
+    # A character cannot be both a knight and a knave
+    Not(And(AKnight, AKnave)),
+    Not(And(BKnight, BKnave)),
+    Not(And(CKnight, CKnave))
+)
+
 # Puzzle 0
 # A says "I am both a knight and a knave."
 knowledge0 = And(
-    # A is a knight or a knave but not both:
-    And(Or(AKnight, AKnave), Not(And(AKnight, AKnave))),
-    # If A is a knight his sentence is true:
+    knowledgeBase,
     Implication(AKnight, And(AKnight, AKnave)),
-    # If A is a knave his sentence is false:
     Implication(AKnave, Not(And(AKnight, AKnave)))
 )
 
@@ -24,12 +36,8 @@ knowledge0 = And(
 # A says "We are both knaves."
 # B says nothing.
 knowledge1 = And(
-    # A and B are knights or knaves but not both:
-    And(Or(AKnight, AKnave), Not(And(AKnight, AKnave))),
-    And(Or(BKnight, BKnave), Not(And(BKnight, BKnave))),
-    # If A is a knight, A and B are both knaves:
+    knowledgeBase,
     Implication(AKnight, And(AKnave, BKnave)),
-    # If A is a knave, his statement is false:
     Implication(AKnave, Not(And(AKnave, BKnave)))
 )
 
@@ -37,17 +45,11 @@ knowledge1 = And(
 # A says "We are the same kind."
 # B says "We are of different kinds."
 knowledge2 = And(
-    # A and B are knights or knaves but not both:
-    And(Or(AKnight, AKnave), Not(And(AKnight, AKnave))),
-    And(Or(BKnight, BKnave), Not(And(BKnight, BKnave))),
-    # If A is a knight, A and B are both the same:
-    Implication(AKnight, Or(And(AKnight, BKnight), And(AKnave, BKnave))),
-    # If A is a knave, his statement is false:
-    Implication(AKnave, Not(Or(And(AKnight, BKnight), And(AKnave, BKnave)))),
-    # If B is a knight, A and B are not the same:
-    Implication(BKnight, Or(And(AKnight, BKnave), And(AKnave, BKnight))),
-    # If B is a knave, his statement is false:
-    Implication(BKnave, Not(Or(And(AKnight, BKnave), And(AKnave, BKnight))))
+    knowledgeBase,
+    Implication(AKnight, And(AKnight, BKnight)),  # A is knight, both are knights
+    Implication(AKnave, Not(And(AKnight, BKnight))),  # A is knave, not both knights
+    Implication(BKnight, Not(And(AKnight, BKnight))),  # B is knight, not both knights
+    Implication(BKnave, And(AKnight, BKnight))  # B is knave, both are knights
 )
 
 # Puzzle 3
@@ -56,28 +58,15 @@ knowledge2 = And(
 # B says "C is a knave."
 # C says "A is a knight."
 knowledge3 = And(
-    # A, B and C are knights or knaves but not both:
-    And(Or(AKnight, AKnave), Not(And(AKnight, AKnave))),
-    And(Or(BKnight, BKnave), Not(And(BKnight, BKnave))),
-    And(Or(CKnight, CKnave), Not(And(CKnight, CKnave))),
-    # If B is a knight, A said 'I am a knave', and C is a knave:
-    Implication(BKnight, CKnave),
-    Implication(BKnight, And(
-      # A then said 'I am a Knave', A may be a Knight or a Knave:
-      Implication(AKnight, AKnave),
-      Implication(AKnave, Not(AKnave)),
-    )),
-    # If B is a knave, A said 'I am a knight' C is not a knave:
-    Implication(BKnave, Not(CKnave)),
-    Implication(BKnave, And(
-      # A then said 'I am a Knight', A may be a Knight or a Knave:
-      Implication(AKnight, AKnight),
-      Implication(AKnave, Not(AKnight))
-    )),
-    # If C is a knight, A is a knight:
-    Implication(CKnight, AKnight),
-    # If C is a knave, A is not a knight:
-    Implication(CKnave, Not(AKnight))
+    knowledgeBase,
+    Or(
+        Implication(AKnight, AKnight),  # A is a knight, he says he is a knight
+        Implication(AKnave, AKnave)  # A is a knave, he says he is a knave
+    ),
+    Implication(BKnight, AKnave),  # If B is a knight, A is a knave
+    Implication(BKnave, Not(AKnave)),  # If B is a knave, A is not a knave
+    Implication(CKnight, AKnight),  # If C is a knight, A is a knight
+    Implication(CKnave, Not(AKnight))  # If C is a knave, A is not a knight
 )
 
 
