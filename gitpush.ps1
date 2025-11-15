@@ -1,4 +1,150 @@
 <#
+  gitpush.ps1 - Enhanced PowerShell git helper
+
+  Features added:
+  - Non-interactive and interactive modes (same as before)
+  - `-DryRun` switch: show actions without executing git commands
+  - `-LogFile` parameter: append action and output to a logfile (defaults to ./gitpush.log)
+  - `-GpgSign` switch: pass `-S` to `git commit` when set
+
+  Usage examples:
+    .\gitpush.ps1 -Action Status
+    .\gitpush.ps1 -Action AddCommit -Message "chore: update" -LogFile .\logs\gitpush.log
+    .\gitpush.ps1 -Action AddCommit -Message "feat: add" -GpgSign -DryRun
+#>
+
+param(
+    [Parameter(Mandatory=$false)]
+    [ValidateSet('Menu','AddCommit','CreateBranch','Status','Help')]
+    [string]$Action = 'Menu',
+
+    [Parameter(Mandatory=$false)]
+    [string]$Message,
+
+    [Parameter(Mandatory=$false)]
+    [string]$Branch,
+
+    [Parameter(Mandatory=$false)]
+    [switch]$DryRun,
+
+    [Parameter(Mandatory=$false)]
+    [string]$LogFile = '.\gitpush.log',
+
+    [Parameter(Mandatory=$false)]
+    [switch]$GpgSign
+)
+
+function Write-Log([string]$Text){
+    $ts = (Get-Date).ToString('s')
+    $line = "[$ts] $Text"
+    Write-Host $line
+    if($LogFile){
+        try{
+            $dir = Split-Path -Path $LogFile -Parent
+            if($dir -and -not (Test-Path $dir)){
+                New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            }
+            Add-Content -Path $LogFile -Value $line
+        } catch{
+            Write-Warning "Failed to write log: $_"
+        }
+    }
+}
+
+function Invoke-Git([string[]]$Args){
+    $cmd = "git " + ($Args -join ' ')
+    Write-Log "CMD: $cmd"
+    if($DryRun){
+        Write-Log "Dry-run: not executing"
+        return 0
+    }
+    $process = Start-Process -FilePath git -ArgumentList $Args -NoNewWindow -Wait -PassThru -RedirectStandardOutput -RedirectStandardError
+    $out = $process.StandardOutput.ReadToEnd()
+    $err = $process.StandardError.ReadToEnd()
+    if($out){ Add-Content -Path $LogFile -Value $out }
+    if($err){ Add-Content -Path $LogFile -Value $err }
+    $exit = $process.ExitCode
+    if($exit -ne 0){
+        Write-Log "git exited with code $exit"
+        throw "git command failed: $cmd"
+    }
+    return $exit
+}
+
+function Show-Menu{
+    Clear-Host
+    Write-Log "Repository folder: $(Get-Location)"
+    Write-Log "1) Add all changes, commit (prompt for message), push current branch"
+    Write-Log "2) Create new branch and push (set upstream)"
+    Write-Log "3) Show remote info and status (safe check)"
+    Write-Log "4) Exit"
+    $choice = Read-Host 'Choose [1-4]'
+    switch($choice){
+        '1' { Invoke-AddCommitInteractive }
+        '2' { Invoke-CreateBranchInteractive }
+        '3' { Invoke-Status }
+        '4' { return }
+        default { Write-Warning 'Invalid choice.'; Show-Menu }
+    }
+}
+
+function Invoke-AddCommitInteractive{
+    $msg = Read-Host 'Enter commit message (leave empty to create an empty commit)'
+    Invoke-AddCommitNonInteractive -msg $msg
+}
+
+function Invoke-CreateBranchInteractive{
+    $b = Read-Host 'Enter new branch name'
+    if([string]::IsNullOrWhiteSpace($b)){
+        Write-Log 'Branch name cannot be empty.'; return
+    }
+    Invoke-CreateBranchNonInteractive -b $b
+}
+
+function Invoke-AddCommitNonInteractive([string]$msg){
+    $commitArgs = @()
+    if([string]::IsNullOrWhiteSpace($msg)){
+        Write-Log 'Creating empty commit...'
+        $commitArgs = @('commit','--allow-empty','-m','"chore: empty commit"')
+    } else {
+        Write-Log 'Staging all changes...'
+        Invoke-Git @('add','-A')
+        Write-Log "Committing with message: $msg"
+        $commitArgs = @('commit','-m',"$msg")
+    }
+    if($GpgSign){ $commitArgs += '-S' }
+    Invoke-Git $commitArgs
+    Write-Log 'Pushing to origin (current branch)...'
+    Invoke-Git @('push','origin','HEAD')
+}
+
+function Invoke-CreateBranchNonInteractive([string]$b){
+    if([string]::IsNullOrWhiteSpace($b)){ Write-Log 'Branch name required.'; throw 'Branch name required' }
+    Invoke-Git @('checkout','-b',$b)
+    Invoke-Git @('push','-u','origin',$b)
+}
+
+function Invoke-Status{
+    Write-Log 'Remote URLs:'
+    Invoke-Git @('remote','-v')
+    Write-Log "`nGit status:"
+    Invoke-Git @('status')
+}
+
+try{
+    switch($Action){
+        'Menu' { Show-Menu }
+        'AddCommit' { Invoke-AddCommitNonInteractive -msg $Message }
+        'CreateBranch' { Invoke-CreateBranchNonInteractive -b $Branch }
+        'Status' { Invoke-Status }
+        'Help' { Get-Help -Detailed; exit 0 }
+        default { Show-Menu }
+    }
+} catch {
+    Write-Log "Error: $_"
+    exit 1
+}
+<#
 .SYNOPSIS
   Lightweight git helper for interactive or scripted use.
 
