@@ -8,6 +8,7 @@ pushd %~dp0
 
 set DRY=0
 set GPG=0
+set MSG=
 
 rem parse args for --dry-run and --gpg
 :parse_args
@@ -18,6 +19,15 @@ IF /I "%~1"=="--dry-run" (
     goto parse_args
 ) else IF /I "%~1"=="--gpg" (
     set GPG=1
+    shift
+    goto parse_args
+) else IF /I "%~1"=="--message" (
+    shift
+    IF "%~1"=="" (
+        set MSG=
+    ) ELSE (
+        set MSG=%~1
+    )
     shift
     goto parse_args
 ) else (
@@ -52,10 +62,54 @@ if "%choice%"=="6" goto end
 echo Invalid choice. Try again.
 goto menu
 
+rem If MSG was provided via args, run non-interactively
+if not "%MSG%"=="" (
+    set msg=%MSG%
+    goto addcommit_noninteractive
+)
+
 :addcommit
 echo.
 echo You chose: Add, commit, push
 set /p msg=Enter commit message (leave empty to create an empty commit): 
+if "%msg%"=="" (
+    if "%DRY%"=="1" (
+        echo [dry-run] git commit --allow-empty -m "chore: empty commit"
+    ) else (
+        echo Creating empty commit...
+        git commit --allow-empty -m "chore: empty commit"
+    )
+) else (
+    echo Staging all changes...
+    if "%DRY%"=="1" (
+        echo [dry-run] git add -A
+        if "%GPG%"=="1" (
+            echo [dry-run] git commit -S -m "%msg%"
+        ) else (
+            echo [dry-run] git commit -m "%msg%"
+        )
+    ) else (
+        git add -A
+        if "%GPG%"=="1" (
+            echo Committing with message (GPG sign): %msg%
+            git commit -S -m "%msg%"
+        ) else (
+            echo Committing with message: %msg%
+            git commit -m "%msg%"
+        )
+    )
+)
+echo Pushing to origin (current branch)...
+if "%DRY%"=="1" (
+    echo [dry-run] git push origin HEAD
+) else (
+    git push origin HEAD
+)
+goto end
+
+:addcommit_noninteractive
+echo.
+echo Non-interactive mode: using message: %msg%
 if "%msg%"=="" (
     if "%DRY%"=="1" (
         echo [dry-run] git commit --allow-empty -m "chore: empty commit"

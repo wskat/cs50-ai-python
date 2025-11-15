@@ -34,8 +34,12 @@ Using the batch helper (cmd.exe):
 
 ```cmd
 cd /d D:\Github\wskat
-gitpush.cmd --dry-run --gpg
+gitpush.cmd --dry-run --gpg --message "chore: quick test"
 ```
+
+Logs
+- The PowerShell helper writes logs to `logs/gitpush.log` by default. The `logs/` folder is ignored by `.gitignore`.
+
 
 Notes
 - Use `Status` to inspect remotes and working copy without making changes (recommended for CI).

@@ -27,8 +27,8 @@ param(
     [Parameter(Mandatory=$false)]
     [switch]$DryRun,
 
-    [Parameter(Mandatory=$false)]
-    [string]$LogFile = '.\gitpush.log',
+        [Parameter(Mandatory=$false)]
+        [string]$LogFile = '.\logs\gitpush.log',
 
     [Parameter(Mandatory=$false)]
     [switch]$GpgSign
@@ -58,17 +58,20 @@ function Invoke-Git([string[]]$Args){
         Write-Log "Dry-run: not executing"
         return 0
     }
-    $process = Start-Process -FilePath git -ArgumentList $Args -NoNewWindow -Wait -PassThru -RedirectStandardOutput -RedirectStandardError
-    $out = $process.StandardOutput.ReadToEnd()
-    $err = $process.StandardError.ReadToEnd()
-    if($out){ Add-Content -Path $LogFile -Value $out }
-    if($err){ Add-Content -Path $LogFile -Value $err }
-    $exit = $process.ExitCode
-    if($exit -ne 0){
-        Write-Log "git exited with code $exit"
-        throw "git command failed: $cmd"
+    try{
+        # Use direct invocation to be compatible with Windows PowerShell and PowerShell Core
+        $output = & git @Args 2>&1
+        if($output){ Add-Content -Path $LogFile -Value $output }
+        $exit = $LASTEXITCODE
+        if($exit -ne 0){
+            Write-Log "git exited with code $exit"
+            throw "git command failed: $cmd"
+        }
+        return $exit
+    } catch{
+        Add-Content -Path $LogFile -Value ("ERROR: $_")
+        throw $_
     }
-    return $exit
 }
 
 function Show-Menu{
@@ -126,9 +129,13 @@ function Invoke-CreateBranchNonInteractive([string]$b){
 
 function Invoke-Status{
     Write-Log 'Remote URLs:'
-    Invoke-Git @('remote','-v')
+    $remoteOut = & git remote -v 2>&1
+    Add-Content -Path $LogFile -Value $remoteOut
+    Write-Host $remoteOut
     Write-Log "`nGit status:"
-    Invoke-Git @('status')
+    $statusOut = & git status 2>&1
+    Add-Content -Path $LogFile -Value $statusOut
+    Write-Host $statusOut
 }
 
 try{

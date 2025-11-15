@@ -1,0 +1,3 @@
+# Ignore logs from gitpush helper
+logs/
+gitpush.log
